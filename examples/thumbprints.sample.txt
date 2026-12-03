@@ -1,0 +1,14 @@
+# Sample input. These thumbprints are made up.
+# One per line. Lines starting with # are ignored.
+3F2A9C4B7D1E8056A2C3B4D5E6F708192A3B4C5D
+7B1C0D2E3F4A5968778695A4B3C2D1E0F9A8B7C6
+
+# Copied from the certificate console, with spaces. This is cleaned automatically.
+9D 8C 7B 6A 5F 4E 3D 2C 1B 0A 99 88 77 66 55 44 33 22 11 00
+
+# Colon separated, as printed by some tools
+C0:FF:EE:12:34:56:78:90:AB:CD:EF:12:34:56:78:90:AB:CD:EF:12
+
+5E4D3C2B1A09F8E7D6C5B4A39281706F5E4D3C2B
+5E4D3C2B1A09F8E7D6C5B4A39281706F5E4D3C2B
+NOT-A-THUMBPRINT
