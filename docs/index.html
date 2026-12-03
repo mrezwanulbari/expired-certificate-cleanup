@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expired Certificate Cleanup for Windows Servers | PowerShell</title>
+<meta name="description" content="Find, validate and safely archive expired and unused certificates on 2,500+ Windows servers. PowerShell for SCCM, Intune and GPO, with backup and restore.">
+<meta name="keywords" content="expired certificate management, certificate lifecycle management, remove expired certificates, Windows certificate store cleanup, PowerShell certificate script, certificate inventory, certificate thumbprint, unused certificates, certificate archive and restore, SCCM certificate cleanup, Intune certificate cleanup, GPO certificate script, IIS certificate binding, PKI hygiene, certificate expiry outage, enterprise certificate management">
+<meta name="author" content="Shakil Md. Rezwanul Bari">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<link rel="canonical" href="https://OWNER.github.io/REPO/">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Expired Certificate Cleanup">
+<meta property="og:title" content="Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers">
+<meta property="og:description" content="A tested-by-design approach to removing expired Windows certificates without breaking production: dependency checks, verified backups, safe reruns and restore.">
+<meta property="og:url" content="https://OWNER.github.io/REPO/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers">
+<meta name="twitter:description" content="PowerShell tooling to validate and archive expired Windows certificates at scale, with restore.">
+
+<link rel="stylesheet" href="style.css">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers Without Breaking Production",
+      "description": "How to find, validate and safely archive expired and unused certificates across a large Windows server estate using PowerShell, SCCM, Intune or GPO.",
+      "author": { "@type": "Person", "name": "Shakil Md. Rezwanul Bari", "jobTitle": "Cybersecurity Engineer" },
+      "datePublished": "2026-12-02",
+      "dateModified": "2026-12-02",
+      "inLanguage": "en",
+      "mainEntityOfPage": "https://OWNER.github.io/REPO/",
+      "keywords": "expired certificate management, certificate lifecycle management, Windows certificate store, PowerShell, SCCM, Intune, GPO, certificate archive, certificate restore"
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Invoke-CertArchive",
+      "programmingLanguage": "PowerShell",
+      "codeRepository": "https://github.com/OWNER/REPO",
+      "license": "https://opensource.org/licenses/MIT",
+      "runtimePlatform": "Windows PowerShell 5.1"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is it safe to delete expired certificates?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Not automatically. An expired certificate can still be bound to IIS or HTTP.sys, referenced by thumbprint in application config files or the registry, or be the only way to decrypt old EFS or S/MIME data. Check for dependencies and keep a verified backup before removing anything." }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I find out whether a certificate is still in use on a Windows server?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Windows does not record usage in the certificate store. Search HTTP.sys bindings (netsh http show sslcert), IIS applicationHost.config, the registry, and application configuration files for the certificate thumbprint, and check roles such as AD FS, Exchange and NPS." }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I remove thousands of certificates in one run?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The script reads the certificate stores once, collects dependencies once, and matches them against the whole thumbprint list, so run time does not grow with the number of thumbprints." }
+        },
+        {
+          "@type": "Question",
+          "name": "What happens if the script runs twice?",
+          "acceptedAnswer": { "@type": "Answer", "text": "A second run reports certificates that were already archived as AlreadyArchived after re-verifying their backups, and exits with code 0. A certificate that was restored after archiving is reported as Reappeared and left in place." }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I deploy this with SCCM, Intune or Group Policy?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The launcher runs without prompts as SYSTEM, restarts itself in 64-bit PowerShell, writes a log, returns an exit code and sets a registry value that can be used as a detection rule." }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="#top">Certificate Cleanup</a>
+    <nav aria-label="Main">
+      <a href="#problem">Problem</a>
+      <a href="#approach">Approach</a>
+      <a href="#rules">Safety rules</a>
+      <a href="#deploy">Deployment</a>
+      <a href="#faq">FAQ</a>
+      <a class="btn-small" href="https://github.com/OWNER/REPO">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <p class="kicker">Certificate lifecycle management for Windows servers</p>
+      <h1>Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers Without Breaking Production</h1>
+      <p class="lead">How I got visibility into expired and unused certificates in a large enterprise, and built PowerShell tooling to validate, archive and restore them safely through SCCM, Intune or Group Policy.</p>
+      <p>
+        <a class="btn" href="https://github.com/OWNER/REPO">View the repository</a>
+        <a class="btn btn-ghost" href="https://github.com/OWNER/REPO/blob/main/docs/DEPLOYMENT.md">Deployment guide</a>
+      </p>
+    </div>
+  </section>
+
+  <div class="wrap content">
+
+    <section id="problem">
+      <h2>The problem with expired certificates</h2>
+      <p>Most large Windows estates carry hundreds of expired certificates in their machine stores. They are not harmless, and they are not safely deletable either. Nobody can say with confidence which ones still matter, so they stay, and real expiry problems get lost in the noise.</p>
+
+      <h3>Expired is not the same as unused</h3>
+      <p>An expired certificate can still be:</p>
+      <ul>
+        <li>bound to an <strong>IIS site</strong>, an <strong>HTTP.sys</strong> listener, or the RDP or WinRM service;</li>
+        <li>referenced by <strong>thumbprint</strong> in an application config file, a SQL Server setting or a service registry key;</li>
+        <li>the only way to <strong>decrypt old data</strong>: EFS files, S/MIME mail and recovery certificates need the private key long after expiry.</li>
+      </ul>
+      <p>Removing one of these does not fail loudly. It fails on the next restart, the next failover, or the day someone needs an old file.</p>
+
+      <h3>Why every company struggles with it</h3>
+      <ol>
+        <li><strong>Nobody owns the stores.</strong> App, web, network teams and contractors all request certificates. When people leave, the certificates stay.</li>
+        <li><strong>Windows does not record usage.</strong> The store lists what exists, not what depends on it.</li>
+        <li><strong>Thumbprints are copied everywhere.</strong> One certificate can appear in a binding, a config file and a script, each owned by a different team.</li>
+        <li><strong>Scale hides the risk.</strong> Manual review works for ten servers and stops happening at a thousand.</li>
+        <li><strong>Deletion is irreversible in practice.</strong> Few teams keep a copy first.</li>
+        <li><strong>The costs are uneven.</strong> Keeping a dead certificate costs nothing today. Removing the wrong one costs an incident.</li>
+      </ol>
+    </section>
+
+    <section id="approach">
+      <h2>The approach</h2>
+      <p>Three goals, in order: see everything, prove safety before touching anything, and make every removal reversible.</p>
+
+      <ol class="flow" aria-label="Decision flow">
+        <li><strong>Thumbprints in</strong><span>file, CSV or pipeline; cleaned and de-duplicated</span></li>
+        <li><strong>Index stores once</strong><span>LocalMachine and CurrentUser</span></li>
+        <li><strong>Check dependencies</strong><span>HTTP.sys, IIS, registry, NPS, AD FS, Exchange, config files</span></li>
+        <li><strong>Apply safety rules</strong><span>any failed check blocks the run</span></li>
+        <li><strong>Back up and verify</strong><span>re-open the file, compare thumbprint and key</span></li>
+        <li><strong>Remove and record</strong><span>manifest plus removal log</span></li>
+      </ol>
+
+      <h3>Report-only by default</h3>
+      <p>The first pass over any group of servers changes nothing. It produces a CSV showing, for every thumbprint, where it was found, when it expired, whether it has a private key, and why it was or was not considered safe. App owners review that before any removal is scheduled.</p>
+
+      <h3>Built for thousands of thumbprints</h3>
+      <p>Certificate stores are read once, dependencies are collected once, and the whole list is matched in memory. Input is cleaned first: spaces, colons and the invisible characters picked up when copying from the certificate console are stripped, duplicates are dropped and invalid entries are reported.</p>
+
+      <h3>Safe to run again</h3>
+      <p>Deployment tools run things more than once. A second run reads earlier manifests and reports each thumbprint plainly.</p>
+      <table>
+        <thead><tr><th>Status</th><th>Meaning</th><th>Exit code effect</th></tr></thead>
+        <tbody>
+          <tr><td><code>Archived</code></td><td>Backed up and removed in this run</td><td>none</td></tr>
+          <tr><td><code>AlreadyArchived</code></td><td>Removed earlier; backup verified again</td><td>none</td></tr>
+          <tr><td><code>NotFound</code></td><td>Not on this server and never archived here</td><td>none</td></tr>
+          <tr><td><code>Reappeared</code></td><td>Archived earlier, present again (restored); left alone</td><td>none</td></tr>
+          <tr><td><code>Blocked</code></td><td>Dependency found, or private key rules apply</td><td>none</td></tr>
+          <tr><td><code>BackupProblem</code></td><td>Archived earlier; backup missing or altered</td><td>exit code 2</td></tr>
+          <tr><td><code>Error</code></td><td>Archiving failed; certificate left in place</td><td>exit code 2</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="rules">
+      <h2>Safety rules before a certificate is archived</h2>
+      <p>A certificate is eligible only when every one of these is true:</p>
+      <ul>
+        <li>It sits in an eligible store (Personal or WebHosting). Root, intermediate and trust stores are never touched.</li>
+        <li>It expired more than a set number of days ago (30 by default).</li>
+        <li>It is not a CA certificate.</li>
+        <li>If it has a private key, it is not one that could be needed to decrypt data: EFS, key recovery, BitLocker, S/MIME, or no usage restriction.</li>
+        <li>No reference to it was found in any place the script searches.</li>
+        <li>Every mandatory check completed.</li>
+      </ul>
+      <p>The last rule matters most. If a check cannot run, the script does not guess: nothing is archived on that run and it exits with a distinct code.</p>
+
+      <h3>Backup before removal</h3>
+      <p>Each certificate is exported, the backup is opened again to confirm the thumbprint and private key, and a manifest entry with the file's SHA-256 hash is written <em>before</em> the certificate is removed. Private key backups are <code>.pfx</code> files protected by a random password that is stored only in encrypted form under a recovery certificate. The private half stays in the team vault and never reaches the servers.</p>
+    </section>
+
+    <section id="deploy">
+      <h2>Deploying with SCCM, Intune or Group Policy</h2>
+      <p>The launcher runs without prompts as SYSTEM. It restarts itself in 64-bit PowerShell when the tool starts a 32-bit host, writes a log, and returns the exit code. On success it sets a registry value holding the hash of the thumbprint list, which works as a detection rule: change the list and the next deployment runs again.</p>
+      <pre><code># Report only (removes nothing)
+.\src\Invoke-CertArchive.ps1 -InputFile .\thumbprints.txt
+
+# Archive eligible certificates
+.\src\Invoke-CertArchive.ps1 -InputFile .\thumbprints.txt -Archive -RecoveryCertPath .\CertArchiveRecovery.cer
+
+# Preview a restore
+.\src\Restore-ArchivedCert.ps1 -ManifestPath "&lt;run folder&gt;\Backups\manifest.csv" -Thumbprint &lt;thumbprint&gt; -WhatIf</code></pre>
+      <table>
+        <thead><tr><th>Exit code</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>Completed, including nothing to do</td></tr>
+          <tr><td>1</td><td>Fatal error (missing file, not elevated, bad recovery certificate)</td></tr>
+          <tr><td>2</td><td>An archive failure or backup problem is present</td></tr>
+          <tr><td>3</td><td>A mandatory check failed; nothing was archived</td></tr>
+        </tbody>
+      </table>
+      <p>Packaging steps for each tool are in the <a href="https://github.com/OWNER/REPO/blob/main/docs/DEPLOYMENT.md">deployment guide</a>.</p>
+    </section>
+
+    <section id="limits">
+      <h2>What this does not solve</h2>
+      <ul>
+        <li><strong>Detection is by thumbprint.</strong> Applications that pick a certificate by subject or friendly name will not appear as dependencies.</li>
+        <li><strong>Dependencies outside the server are invisible:</strong> load balancers, appliances, remote databases and cloud services holding a copy.</li>
+        <li><strong>SYSTEM has limits.</strong> User stores and hives belong to SYSTEM. AD FS and Exchange servers may need a manual run.</li>
+        <li><strong>Private key permissions are not restored.</strong> Reapply special access after a restore.</li>
+        <li><strong>"Safe" means no evidence of use,</strong> not proof of non-use. That is why the grace period, owner review and backups exist.</li>
+      </ul>
+      <p>Test the full cycle on a non-production server first: archive, rerun, restore, and confirm the private key works.</p>
+    </section>
+
+    <section id="faq">
+      <h2>Frequently asked questions</h2>
+
+      <h3>Is it safe to delete expired certificates?</h3>
+      <p>Not automatically. An expired certificate can still be bound to IIS or HTTP.sys, referenced by thumbprint in a config file or the registry, or be the only way to decrypt old EFS or S/MIME data. Check for dependencies and keep a verified backup before removing anything.</p>
+
+      <h3>How do I find out whether a certificate is still in use on a Windows server?</h3>
+      <p>Windows does not record usage in the certificate store. Search HTTP.sys bindings (<code>netsh http show sslcert</code>), IIS <code>applicationHost.config</code>, the registry and application configuration files for the thumbprint, and check roles such as AD FS, Exchange and NPS.</p>
+
+      <h3>Can I remove thousands of certificates in one run?</h3>
+      <p>Yes. The stores and dependencies are read once and matched against the whole list, so run time does not grow with the number of thumbprints.</p>
+
+      <h3>What happens if the script runs twice?</h3>
+      <p>The second run reports earlier work as <code>AlreadyArchived</code> after re-verifying the backups, and exits with code 0. A certificate restored after archiving is reported as <code>Reappeared</code> and left in place.</p>
+
+      <h3>Can I deploy this with SCCM, Intune or Group Policy?</h3>
+      <p>Yes. The launcher runs without prompts as SYSTEM, logs its output, returns an exit code and sets a registry value for use as a detection rule.</p>
+
+      <h3>How do I get a certificate back after it was archived?</h3>
+      <p>Use the restore script with the run's <code>manifest.csv</code>. It verifies the backup hash, decrypts the password with the recovery certificate and imports the certificate into its original store. Add <code>-WhatIf</code> to preview.</p>
+    </section>
+
+    <section id="author">
+      <h2>About the author</h2>
+      <p>Shakil Md. Rezwanul Bari is a cybersecurity engineer working on enterprise security, certificate and PKI hygiene, and zero trust. Issues and pull requests are welcome on <a href="https://github.com/OWNER/REPO">GitHub</a>.</p>
+    </section>
+
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>MIT License. Provided without warranty. Always test in a non-production environment first.</p>
+    <p><a href="https://github.com/OWNER/REPO">Source</a> · <a href="https://github.com/OWNER/REPO/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/OWNER/REPO/blob/main/SECURITY.md">Security policy</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
