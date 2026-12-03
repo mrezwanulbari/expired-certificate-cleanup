@@ -222,10 +222,6 @@ Requirements: Windows PowerShell 5.1, an elevated 64-bit session for `-Archive`.
 
 ---
 
-## Repository topics
-
-Suggested GitHub topics: `certificate-management`, `expired-certificates`, `certificate-lifecycle`, `powershell`, `windows-server`, `pki`, `sccm`, `intune`, `group-policy`, `iis`, `security-automation`, `devsecops`, `certificate-store`, `cybersecurity`.
-
 ## Author
 
 Shakil Md. Rezwanul Bari, Cybersecurity Engineer. Questions and improvements are welcome through issues and pull requests.
