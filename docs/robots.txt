@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://github.com/mrezwanulbari/expired-certificate-cleanup/sitemap.xml
+Sitemap: https://mrezwanulbari.github.io/expired-certificate-cleanup/sitemap.xml
