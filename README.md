@@ -4,7 +4,7 @@
 ![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-5391FE)
 ![Platform: Windows Server](https://img.shields.io/badge/platform-Windows%20Server-0078D4)
 
-**Read it as a web page:** https://github.com/mrezwanulbari/expired-certificate-cleanup
+**Read it as a web page:** https://mrezwanulbari.github.io/expired-certificate-cleanup
 
 Every large Windows estate has the same quiet problem. Certificates pile up in the machine stores, long expired, and nobody can say with confidence which ones still matter. This write-up explains why that happens, why it is more dangerous than it looks, and the approach I took to get visibility and start removing unused certificates safely across an environment of more than 2,500 servers running critical services.
 
