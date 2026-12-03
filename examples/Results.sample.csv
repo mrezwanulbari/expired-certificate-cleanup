@@ -1,0 +1,8 @@
+"Thumbprint","StoreLocation","StoreName","Subject","NotAfter","HasPrivateKey","Status","Reason","BackupFile"
+"NOT-A-THUMBPRINT","","","","","","InvalidInput","Not a 40-character hexadecimal SHA-1 thumbprint",""
+"3F2A9C4B7D1E8056A2C3B4D5E6F708192A3B4C5D","LocalMachine","My","CN=legacy-app.example.com","2024-03-14","True","Archived","Backup verified; certificate removed from store","C:\ProgramData\CertArchive\SRV01_20261202_031500_120\Backups\LocalMachine_My_3F2A9C4B7D1E8056A2C3B4D5E6F708192A3B4C5D.pfx"
+"7B1C0D2E3F4A5968778695A4B3C2D1E0F9A8B7C6","LocalMachine","WebHosting","CN=old-portal.example.com","2023-11-02","False","Archived","Backup verified; certificate removed from store","C:\ProgramData\CertArchive\SRV01_20261202_031500_120\Backups\LocalMachine_WebHosting_7B1C0D2E3F4A5968778695A4B3C2D1E0F9A8B7C6.cer"
+"9D8C7B6A5F4E3D2C1B0A99887766554433221100","LocalMachine","My","CN=reports.example.com","2024-01-20","True","Blocked","Dependency: IIS Site binding (File: C:\Windows\System32\inetsrv\config\applicationHost.config)",""
+"C0FFEE1234567890ABCDEF1234567890ABCDEF12","LocalMachine","My","CN=file-recovery.example.com","2022-08-30","True","Blocked","Private key may be needed to decrypt old data (EFS recovery)",""
+"5E4D3C2B1A09F8E7D6C5B4A39281706F5E4D3C2B","LocalMachine","My","CN=billing.example.com","2024-06-01","True","AlreadyArchived","Archived on 2026-11-18T03:12:44; backup verified. Nothing to do.","C:\ProgramData\CertArchive\SRV01_20261118_031100_455\Backups\LocalMachine_My_5E4D3C2B1A09F8E7D6C5B4A39281706F5E4D3C2B.pfx"
+"1122334455667788990011223344556677889900","","","","","","NotFound","Not in any readable store and no archive record on this computer. Nothing to do.",""
