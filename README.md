@@ -249,4 +249,4 @@ Requirements: Windows PowerShell 5.1, an elevated 64-bit session for `-Archive`.
 
 ## Author
 
-Shakil Md. Rezwanul Bari, Cybersecurity Engineer. Questions and improvements are welcome through issues and pull requests.
+Shakil Md. Rezwanul Bari, Cybersecurity Engineer | Questions and improvements are welcome through issues and pull requests.
