@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Expired Certificate Cleanup for Windows Servers | PowerShell</title>
-<meta name="description" content="Find, validate and safely archive expired and unused certificates on 2,500+ Windows servers. PowerShell for SCCM, Intune and GPO, with backup and restore.">
+<meta name="description" content="A Windows certificate-cleanup case study and PowerShell tooling: report-only inventory, dependency checks, backup and restore, with known validation gaps before production archival.">
 <meta name="keywords" content="expired certificate management, certificate lifecycle management, remove expired certificates, Windows certificate store cleanup, PowerShell certificate script, certificate inventory, certificate thumbprint, unused certificates, certificate archive and restore, SCCM certificate cleanup, Intune certificate cleanup, GPO certificate script, IIS certificate binding, PKI hygiene, certificate expiry outage, enterprise certificate management">
 <meta name="author" content="Shakil Md. Rezwanul Bari">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
@@ -13,7 +13,7 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Expired Certificate Cleanup">
 <meta property="og:title" content="Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers">
-<meta property="og:description" content="A tested-by-design approach to removing expired Windows certificates without breaking production: dependency checks, verified backups, safe reruns and restore.">
+<meta property="og:description" content="A certificate-cleanup case study with PowerShell tooling, report-only inventory, backups, restore, and explicit limitations before production archival.">
 <meta property="og:url" content="https://mrezwanulbari.github.io/expired-certificate-cleanup/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers">
@@ -27,7 +27,7 @@
   "@graph": [
     {
       "@type": "TechArticle",
-      "headline": "Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers Without Breaking Production",
+      "headline": "Expired Doesn't Mean Unused: A Certificate Cleanup Case Study at 2,500+ Servers",
       "description": "How to find, validate and safely archive expired and unused certificates across a large Windows server estate using PowerShell, SCCM, Intune or GPO.",
       "author": { "@type": "Person", "name": "Shakil Md. Rezwanul Bari", "jobTitle": "Cybersecurity Engineer" },
       "datePublished": "2026-12-02",
@@ -40,7 +40,7 @@
       "@type": "SoftwareSourceCode",
       "name": "Invoke-CertArchive",
       "programmingLanguage": "PowerShell",
-      "codeRepository": "https://mrezwanulbari.github.io/expired-certificate-cleanup",
+      "codeRepository": "https://github.com/mrezwanulbari/expired-certificate-cleanup",
       "license": "https://opensource.org/licenses/MIT",
       "runtimePlatform": "Windows PowerShell 5.1"
     },
@@ -60,12 +60,12 @@
         {
           "@type": "Question",
           "name": "Can I remove thousands of certificates in one run?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The script reads the certificate stores once, collects dependencies once, and matches them against the whole thumbprint list, so run time does not grow with the number of thumbprints." }
+          "acceptedAnswer": { "@type": "Answer", "text": "The implementation indexes stores and matches dependency results against the input list. Runtime depends on host size, permissions, and scan paths; benchmark in a non-production environment before setting deployment timeouts." }
         },
         {
           "@type": "Question",
           "name": "What happens if the script runs twice?",
-          "acceptedAnswer": { "@type": "Answer", "text": "A second run reports certificates that were already archived as AlreadyArchived after re-verifying their backups, and exits with code 0. A certificate that was restored after archiving is reported as Reappeared and left in place." }
+          "acceptedAnswer": { "@type": "Answer", "text": "The script checks earlier archive records. Confirmed removals can be reported as AlreadyArchived or Reappeared, but interrupted runs before removal history is recorded need additional validation." }
         },
         {
           "@type": "Question",
@@ -88,8 +88,9 @@
       <a href="#approach">Approach</a>
       <a href="#rules">Safety rules</a>
       <a href="#deploy">Deployment</a>
+      <a href="#validation">Validation</a>
       <a href="#faq">FAQ</a>
-      <a class="btn-small" href="https://mrezwanulbari.github.io/expired-certificate-cleanup">GitHub</a>
+      <a class="btn-small" href="https://github.com/mrezwanulbari/expired-certificate-cleanup">GitHub</a>
     </nav>
   </div>
 </header>
@@ -98,11 +99,13 @@
   <section class="hero">
     <div class="wrap">
       <p class="kicker">Certificate lifecycle management for Windows servers</p>
-      <h1>Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers Without Breaking Production</h1>
-      <p class="lead">How I got visibility into expired and unused certificates in a large enterprise, and built PowerShell tooling to validate, archive and restore them safely through SCCM, Intune or Group Policy.</p>
+      <h1>Expired Doesn't Mean Unused: A Certificate Cleanup Case Study at 2,500+ Servers</h1>
+      <p class="lead">A case study and PowerShell tooling for inventorying expired certificates, checking dependencies, and preparing backup and restore workflows across a large Windows estate.</p>
+      <p><strong>Validation notice:</strong> Archival is not ready for production use. Static review found incomplete scan failure handling and interruption risks. Review the <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/README.md#validation-status">known validation gaps</a> and <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/docs/VALIDATION.md">validation plan</a> before relying on this tooling.</p>
+      <p><a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/CONTRIBUTING.md">Contributing guide</a> · <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/docs/VALIDATION.md">Validation plan</a> · <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/CODE_REVIEW.md">Static code review</a> · <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/SECURITY.md">Security policy</a></p>
       <p>
-        <a class="btn" href="https://mrezwanulbari.github.io/expired-certificate-cleanup">View the repository</a>
-        <a class="btn btn-ghost" href="https://mrezwanulbari.github.io/expired-certificate-cleanup/main/docs/DEPLOYMENT.md">Deployment guide</a>
+        <a class="btn" href="https://github.com/mrezwanulbari/expired-certificate-cleanup">View the repository</a>
+        <a class="btn btn-ghost" href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/docs/DEPLOYMENT.md">Deployment guide</a>
       </p>
     </div>
   </section>
@@ -111,7 +114,7 @@
 
     <section id="problem">
       <h2>The problem with expired certificates</h2>
-      <p>Most large Windows estates carry hundreds of expired certificates in their machine stores. They are not harmless, and they are not safely deletable either. Nobody can say with confidence which ones still matter, so they stay, and real expiry problems get lost in the noise.</p>
+      <p>Expired certificates may remain in Windows machine stores after their original use ends. Their presence alone does not establish whether they are still needed; dependency evidence can be distributed across bindings, configuration, registry values, and operational knowledge.</p>
 
       <h3>Expired is not the same as unused</h3>
       <p>An expired certificate can still be:</p>
@@ -135,59 +138,60 @@
 
     <section id="approach">
       <h2>The approach</h2>
-      <p>Three goals, in order: see everything, prove safety before touching anything, and make every removal reversible.</p>
+      <p>Three goals, in order: improve inventory visibility, check known dependencies before action, and provide a documented backup and restore path. These checks have limitations and need additional testing before production archival.</p>
 
-      <ol class="flow" aria-label="Decision flow">
-        <li><strong>Thumbprints in</strong><span>file, CSV or pipeline; cleaned and de-duplicated</span></li>
-        <li><strong>Index stores once</strong><span>LocalMachine and CurrentUser</span></li>
-        <li><strong>Check dependencies</strong><span>HTTP.sys, IIS, registry, NPS, AD FS, Exchange, config files</span></li>
-        <li><strong>Apply safety rules</strong><span>any failed check blocks the run</span></li>
-        <li><strong>Back up and verify</strong><span>re-open the file, compare thumbprint and key</span></li>
-        <li><strong>Remove and record</strong><span>manifest plus removal log</span></li>
+      <ol class="flow" aria-label="Certificate cleanup process">
+        <li><strong>Input and normalize</strong><span>Thumbprints from file, CSV or pipeline; clean and de-duplicate</span></li>
+        <li><strong>Check history</strong><span>Read prior manifest and removal records; verify any prior backup</span></li>
+        <li><strong>Scan dependencies</strong><span>HTTP.sys, IIS, registry, role-specific settings and configured paths</span></li>
+        <li><strong>Review completeness</strong><span>Dependencies block; any required failure or scan gap means review, not removal</span></li>
+        <li><strong>Report or archive</strong><span>Report-only is default; archive only after eligibility and complete checks</span></li>
+        <li><strong>Verify backup, then remove</strong><span>Record manifest and hash; inspect store and backup if a later error occurs</span></li>
       </ol>
+      <p><strong>Implementation warning:</strong> The current code does not block archival for every recorded scan gap, and failures after removal do not trigger automatic rollback. This illustrates the intended safe process, not a guarantee that the current implementation enforces it. Do not use <code>-Archive</code> in production until these paths are fixed and tested.</p>
 
       <h3>Report-only by default</h3>
-      <p>The first pass over any group of servers changes nothing. It produces a CSV showing, for every thumbprint, where it was found, when it expired, whether it has a private key, and why it was or was not considered safe. App owners review that before any removal is scheduled.</p>
+      <p>Without <code>-Archive</code>, the script is intended to make no certificate-store changes and produces a CSV for review. A report-only candidate is not proof of non-use, particularly when scan gaps exist. Review <code>Results.csv</code> and <code>ScanGaps.csv</code> before drawing conclusions.</p>
 
-      <h3>Built for thousands of thumbprints</h3>
-      <p>Certificate stores are read once, dependencies are collected once, and the whole list is matched in memory. Input is cleaned first: spaces, colons and the invisible characters picked up when copying from the certificate console are stripped, duplicates are dropped and invalid entries are reported.</p>
+      <h3>Designed for batch input</h3>
+      <p>The implementation indexes stores and matches dependency results against the input list. Input normalization removes common separators, drops duplicates, and reports invalid entries. Runtime depends on host and scan configuration; benchmark before planning deployment windows.</p>
 
-      <h3>Safe to run again</h3>
-      <p>Deployment tools run things more than once. A second run reads earlier manifests and reports each thumbprint plainly.</p>
+      <h3>Rerun behavior needs interruption testing</h3>
+      <p>The script reads prior manifests and removal records. An interruption after store removal but before the removal record is appended can leave ambiguous history; see the validation status before relying on automated reruns.</p>
       <table>
         <thead><tr><th>Status</th><th>Meaning</th><th>Exit code effect</th></tr></thead>
         <tbody>
           <tr><td><code>Archived</code></td><td>Backed up and removed in this run</td><td>none</td></tr>
           <tr><td><code>AlreadyArchived</code></td><td>Removed earlier; backup verified again</td><td>none</td></tr>
           <tr><td><code>NotFound</code></td><td>Not on this server and never archived here</td><td>none</td></tr>
-          <tr><td><code>Reappeared</code></td><td>Archived earlier, present again (restored); left alone</td><td>none</td></tr>
+          <tr><td><code>Reappeared</code></td><td>Prior removal was recorded and the certificate is present again; left alone</td><td>none</td></tr>
           <tr><td><code>Blocked</code></td><td>Dependency found, or private key rules apply</td><td>none</td></tr>
           <tr><td><code>BackupProblem</code></td><td>Archived earlier; backup missing or altered</td><td>exit code 2</td></tr>
-          <tr><td><code>Error</code></td><td>Archiving failed; certificate left in place</td><td>exit code 2</td></tr>
+          <tr><td><code>Error</code></td><td>Archiving failed; verify the store and backup before retrying</td><td>exit code 2</td></tr>
         </tbody>
       </table>
     </section>
 
     <section id="rules">
       <h2>Safety rules before a certificate is archived</h2>
-      <p>A certificate is eligible only when every one of these is true:</p>
+      <p>The intended eligibility rules are below. The current implementation has unresolved failure paths and should not be used to justify production removal:</p>
       <ul>
-        <li>It sits in an eligible store (Personal or WebHosting). Root, intermediate and trust stores are never touched.</li>
+        <li>It is in an eligible <code>My</code> or <code>WebHosting</code> store; other stores are not selected as archive candidates.</li>
         <li>It expired more than a set number of days ago (30 by default).</li>
         <li>It is not a CA certificate.</li>
-        <li>If it has a private key, it is not one that could be needed to decrypt data: EFS, key recovery, BitLocker, S/MIME, or no usage restriction.</li>
-        <li>No reference to it was found in any place the script searches.</li>
-        <li>Every mandatory check completed.</li>
+        <li>If it has a private key, the script's listed extension checks do not identify a known decryption/recovery use. This heuristic does not prove that a key is unnecessary.</li>
+        <li>No reference was found in the locations actually scanned.</li>
+        <li>Safety-critical checks completed without unresolved scan gaps; this is not guaranteed by the current implementation.</li>
       </ul>
-      <p>The last rule matters most. If a check cannot run, the script does not guess: nothing is archived on that run and it exits with a distinct code.</p>
+      <p>A top-level failed check blocks archival, but some unreadable registry subtrees and skipped configuration locations only appear in <code>ScanGaps.csv</code>. Those gaps currently do not block removal. Review them manually and do not treat a zero exit code as proof of a complete scan.</p>
 
-      <h3>Backup before removal</h3>
-      <p>Each certificate is exported, the backup is opened again to confirm the thumbprint and private key, and a manifest entry with the file's SHA-256 hash is written <em>before</em> the certificate is removed. Private key backups are <code>.pfx</code> files protected by a random password that is stored only in encrypted form under a recovery certificate. The private half stays in the team vault and never reaches the servers.</p>
+      <h3>Intended backup and removal flow</h3>
+      <p>The script attempts to export a certificate, reopen the backup, compare its thumbprint and private-key presence, and write a manifest entry before removal. It then removes the certificate and writes a removal record. Failures after removal do not trigger automatic rollback, and ACL hardening currently warns rather than stopping if it fails. Treat this sequence as unvalidated until Windows integration tests cover each failure point.</p>
     </section>
 
     <section id="deploy">
       <h2>Deploying with SCCM, Intune or Group Policy</h2>
-      <p>The launcher runs without prompts as SYSTEM. It restarts itself in 64-bit PowerShell when the tool starts a 32-bit host, writes a log, and returns the exit code. On success it sets a registry value holding the hash of the thumbprint list, which works as a detection rule: change the list and the next deployment runs again.</p>
+      <p>The launcher can run without prompts under an elevated account or SYSTEM. It restarts in 64-bit PowerShell when started in a 32-bit host, writes a log, and returns the exit code. After an archive run returns code 0, it records a hash of the input list for deployment detection. This records completion, not successful remediation of every certificate or a complete dependency scan.</p>
       <pre><code># Report only (removes nothing)
 .\src\Invoke-CertArchive.ps1 -InputFile .\thumbprints.txt
 
@@ -202,10 +206,10 @@
           <tr><td>0</td><td>Completed, including nothing to do</td></tr>
           <tr><td>1</td><td>Fatal error (missing file, not elevated, bad recovery certificate)</td></tr>
           <tr><td>2</td><td>An archive failure or backup problem is present</td></tr>
-          <tr><td>3</td><td>A mandatory check failed; nothing was archived</td></tr>
+          <tr><td>3</td><td>A top-level check failed; not all scan gaps trigger this code</td></tr>
         </tbody>
       </table>
-      <p>Packaging steps for each tool are in the <a href="https://mrezwanulbari.github.io/expired-certificate-cleanup/main/docs/DEPLOYMENT.md">deployment guide</a>.</p>
+      <p>Packaging steps for each tool are in the <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/docs/DEPLOYMENT.md">deployment guide</a>. These are reference instructions until the validation gaps are addressed.</p>
     </section>
 
     <section id="limits">
@@ -217,29 +221,35 @@
         <li><strong>Private key permissions are not restored.</strong> Reapply special access after a restore.</li>
         <li><strong>"Safe" means no evidence of use,</strong> not proof of non-use. That is why the grace period, owner review and backups exist.</li>
       </ul>
-      <p>Test the full cycle on a non-production server first: archive, rerun, restore, and confirm the private key works.</p>
+      <p>Do not use archive mode in production until the known validation gaps are corrected. Then test the full cycle on an isolated non-production host with disposable certificates and confirm private-key permissions.</p>
+    </section>
+
+    <section id="validation">
+      <h2>Validation status</h2>
+      <p>This is a static review only; archival and restore were not executed or integration-tested on Windows. Known issues include scan gaps that do not block removal, failures after removal without automatic rollback, and an interruption window before removal history is written. Review the <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/README.md#validation-status">repository validation notes</a>. Do not use <code>-Archive</code> in production until these paths are corrected and tested on non-production hosts.</p>
+
     </section>
 
     <section id="faq">
       <h2>Frequently asked questions</h2>
 
       <h3>Is it safe to delete expired certificates?</h3>
-      <p>Not automatically. An expired certificate can still be bound to IIS or HTTP.sys, referenced by thumbprint in a config file or the registry, or be the only way to decrypt old EFS or S/MIME data. Check for dependencies and keep a verified backup before removing anything.</p>
+      <p>Not automatically. An expired certificate may still have a dependency or be needed to decrypt historical data. This tool checks only documented locations and its current scan-gap handling does not block every incomplete scan. Treat output as evidence for review, not proof of non-use; do not archive in production until the validation gaps are resolved and tested.</p>
 
       <h3>How do I find out whether a certificate is still in use on a Windows server?</h3>
       <p>Windows does not record usage in the certificate store. Search HTTP.sys bindings (<code>netsh http show sslcert</code>), IIS <code>applicationHost.config</code>, the registry and application configuration files for the thumbprint, and check roles such as AD FS, Exchange and NPS.</p>
 
       <h3>Can I remove thousands of certificates in one run?</h3>
-      <p>Yes. The stores and dependencies are read once and matched against the whole list, so run time does not grow with the number of thumbprints.</p>
+      <p>The implementation indexes stores and gathers dependency results once per run, then matches against the input list. Actual runtime depends on host size, access, and scan paths; benchmark in a non-production environment before setting deployment timeouts.</p>
 
       <h3>What happens if the script runs twice?</h3>
-      <p>The second run reports earlier work as <code>AlreadyArchived</code> after re-verifying the backups, and exits with code 0. A certificate restored after archiving is reported as <code>Reappeared</code> and left in place.</p>
+      <p>Prior confirmed removals can be reported as <code>AlreadyArchived</code> or <code>Reappeared</code>. However, interruption after removal but before recording <code>removed.csv</code> leaves ambiguous history. This edge case needs correction and testing before relying on rerun protection.</p>
 
       <h3>Can I deploy this with SCCM, Intune or Group Policy?</h3>
-      <p>Yes. The launcher runs without prompts as SYSTEM, logs its output, returns an exit code and sets a registry value for use as a detection rule.</p>
+      <p>The launcher is designed for SCCM, Intune Win32 apps, or Group Policy. Its detection value records an exit-code-0 run, not complete remediation; blocked rows and scan gaps can remain. Review the deployment guide and validation notice before enabling archive mode.</p>
 
       <h3>How do I get a certificate back after it was archived?</h3>
-      <p>Use the restore script with the run's <code>manifest.csv</code>. It verifies the backup hash, decrypts the password with the recovery certificate and imports the certificate into its original store. Add <code>-WhatIf</code> to preview.</p>
+      <p>The restore script is designed to check the manifest backup hash and import to the recorded store. This review did not execute restore on Windows. Validate private-key restoration, permissions, and recovery-certificate handling with disposable material before relying on it.</p>
     </section>
 
     <section id="author">
@@ -253,7 +263,7 @@
 <footer class="site-footer">
   <div class="wrap">
     <p>MIT License. Provided without warranty. Always test in a non-production environment first.</p>
-    <p><a href="https://mrezwanulbari.github.io/expired-certificate-cleanup">Source</a> · <a href="https://mrezwanulbari.github.io/expired-certificate-cleanup/main/CHANGELOG.md">Changelog</a> · <a href="https://mrezwanulbari.github.io/expired-certificate-cleanup/main/SECURITY.md">Security policy</a></p>
+    <p><a href="https://github.com/mrezwanulbari/expired-certificate-cleanup">Source repository</a> · <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/SECURITY.md">Security policy</a> · <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/mrezwanulbari/expired-certificate-cleanup/blob/main/docs/VALIDATION.md">Validation plan</a></p>
   </div>
 </footer>
 
