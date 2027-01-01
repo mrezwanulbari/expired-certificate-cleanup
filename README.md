@@ -1,4 +1,4 @@
-# Expired Doesn't Mean Unused: Cleaning Up Certificates Across 2,500+ Servers Without Breaking Production
+# Expired Doesn't Mean Unused: A Certificate Cleanup Case Study at 2,500+ Servers
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-5391FE)
@@ -6,15 +6,19 @@
 
 **Read it as a web page:** https://mrezwanulbari.github.io/expired-certificate-cleanup
 
-Every large Windows estate has the same quiet problem. Certificates pile up in the machine stores, long expired, and nobody can say with confidence which ones still matter. This write-up explains why that happens, why it is more dangerous than it looks, and the approach I took to get visibility and start removing unused certificates safely across an environment of more than 2,500 servers running critical services.
+> **Operational status:** Do not use `-Archive` in production based on this case study. Static review identified gaps in scan-failure handling, post-removal recovery, and interrupted-run history. See [Validation status](#validation-status) and the [deployment guide](docs/DEPLOYMENT.md). Report-only output is not proof that a certificate is unused.
 
-The tooling from this work is in this repository:
+**Explore:** [Problem](#the-problem) · [Approach](#the-approach) · [Validation status](#validation-status) · [Validation plan](docs/VALIDATION.md) · [Limitations](#what-this-does-not-solve) · [Deployment guide](docs/DEPLOYMENT.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+This case study describes certificate inventory and cleanup challenges in a Windows environment reported to include more than 2,500 servers. Expiry alone does not establish whether a certificate is unused. The repository contains PowerShell tooling intended to gather dependency evidence and support backup/restore workflows; production archival is not recommended until the validation gaps below are resolved.
+
+The repository includes the following tooling and supporting materials:
 
 | File | What it does |
 |---|---|
-| `src/Invoke-CertArchive.ps1` | Takes thumbprints, checks each one against a set of safety rules, and archives it only if every rule passes |
+| `src/Invoke-CertArchive.ps1` | Evaluates thumbprints against configured checks and supports report-only or archive mode; see validation warnings before relying on archive mode |
 | `src/Deploy-CertArchive.ps1` | Unattended launcher for SCCM, Intune or GPO |
-| `src/Restore-ArchivedCert.ps1` | Puts an archived certificate back, with a hash check |
+| `src/Restore-ArchivedCert.ps1` | Implements a manifest-driven restore flow with backup hash checking; runtime behavior needs non-production validation |
 | `docs/DEPLOYMENT.md` | Packaging, rollout and restore steps |
 | `examples/` | A sample thumbprint list and a sample results file, with made-up data |
 
@@ -24,7 +28,7 @@ The tooling from this work is in this repository:
 
 ### Expired certificates are not the same as unused certificates
 
-The obvious fix is to delete everything that has expired. That is how outages happen.
+A certificate's expiration date alone does not establish that it is safe to remove; dependencies and historical decryption needs may remain.
 
 An expired certificate can still be:
 
@@ -32,7 +36,7 @@ An expired certificate can still be:
 - Referenced by thumbprint in an application config file, a SQL Server setting, or a service registry key.
 - The only way to decrypt old data. EFS files, S/MIME mail and recovery certificates need the private key long after the certificate has expired.
 
-Removing one of these does not fail loudly. It fails on the next restart, the next failover, or the day someone needs an old file.
+Removing a certificate that still has a dependency can cause problems later, such as during a restart, failover, or historical data-recovery task.
 
 ### Why this is hard in every company
 
@@ -43,7 +47,7 @@ Removing one of these does not fail loudly. It fails on the next restart, the ne
 5. **Deleting is irreversible in practice.** Few teams keep a copy before they delete. Once a certificate and its key are gone, there is nothing to put back.
 6. **The cost is uneven.** Keeping an expired certificate costs nothing today. Removing the wrong one costs an incident. So people leave them.
 
-The result is stores full of noise. Real expiry problems get lost among hundreds of dead entries, audit findings repeat every year, and the next expiring certificate that does matter is harder to spot.
+At scale, stale entries can make inventory and ownership review harder, while renewal and cleanup work compete for operator attention.
 
 ---
 
@@ -52,8 +56,8 @@ The result is stores full of noise. Real expiry problems get lost among hundreds
 Three goals, in this order:
 
 1. **See everything.** Get a trustworthy inventory of what is in the stores and what depends on it.
-2. **Prove safety before touching anything.** A certificate is removed only when the evidence says it is unused, and a failed check blocks removal instead of being ignored.
-3. **Make every removal reversible.** If a team needs a certificate back, they can restore it, including the private key.
+2. **Reduce risk before touching anything.** The intended design checks dependencies and requires a verified backup; current static-review findings mean these controls are not yet sufficient for production archival.
+3. **Provide a restore path.** The repository includes a restore script, but restore behavior and private-key permissions require non-production Windows validation.
 
 ---
 
@@ -61,60 +65,80 @@ Three goals, in this order:
 
 ```mermaid
 flowchart TD
-    A[Thumbprints in: file, CSV or pipeline] --> B[Clean and de-duplicate]
-    B --> C[Read certificate stores once]
-    C --> D{Archived by an earlier run?}
-    D -- Yes, backup verifies --> E[AlreadyArchived: nothing to do]
-    D -- Restored since --> F[Reappeared: leave in place]
-    D -- No --> G[Check dependencies: HTTP.sys, IIS, registry, NPS, AD FS, Exchange, config files]
-    G --> H{All safety rules pass and all checks completed?}
-    H -- No --> I[Blocked: leave in place]
-    H -- Yes, report-only --> J[SafeToArchive]
-    H -- Yes, -Archive --> K[Export backup]
-    K --> L[Verify backup and write manifest]
-    L --> M[Remove from store and record removal]
-    M --> N[Archived]
+    A[Thumbprint input: file, CSV, or pipeline] --> B[Normalize and de-duplicate]
+    B --> C[Index eligible certificate stores]
+    C --> D[Check prior manifests and removal records]
+    D --> E{Previously archived and backup verifies?}
+    E -- Yes --> E1[AlreadyArchived: no change]
+    E -- Backup missing or changed --> E2[BackupProblem: stop and investigate]
+    E -- No prior archive --> F[Run dependency checks: HTTP.sys, IIS, registry, roles, config paths]
+    F --> G{Any dependency found?}
+    G -- Yes --> G1[Blocked: leave certificate in place]
+    G -- No --> H{Any required check failed or scan gap recorded?}
+    H -- Yes --> H1[Review incomplete scan: do not archive]
+    H -- No --> I{Eligibility rules pass?}
+    I -- No --> I1[Blocked or not eligible: leave in place]
+    I -- Yes --> J{Archive mode enabled?}
+    J -- No: report-only --> J1[Report candidate: not proof of non-use]
+    J -- Yes: archive mode --> K[Export backup]
+    K --> L{Backup reopens and verifies?}
+    L -- No --> L1[Backup problem: certificate should remain]
+    L -- Yes --> M[Write manifest and hash]
+    M --> N[Remove certificate]
+    N --> O{Removal and history record both complete?}
+    O -- Yes --> O1[Archived: review results and retain backup]
+    O -- No --> O2[Error or ambiguous state: inspect store and backup before retry]
+
+    classDef warning fill:#fff3cd,stroke:#9a6700,color:#222;
+    class H1,O2,E2 warning;
 ```
+
+**Important:** The diagram shows the intended review-safe decision path. The current implementation does not reliably stop archival for every `ScanGaps.csv` entry, and an error after removal has no automatic rollback. Do not use `-Archive` in production until those paths are fixed and tested on non-production Windows hosts.
 
 ### 1. Inventory first, with report-only as the default
 
 The script runs in report mode unless `-Archive` is passed. The first pass across any group of servers changes nothing. It produces a CSV showing, for each thumbprint, whether it was found, where, when it expired, whether it has a private key, and why it was or was not considered safe.
 
-This gave app owners something concrete to review before any removal was scheduled.
+The intended workflow gives operators a report to review before any removal is considered. The report is only as complete as the dependency checks and accessible paths for that run.
 
 ### 2. Thumbprint in, decision out
 
-The input is a list of thumbprints, one per line or in a CSV. It handles thousands of entries in one run. The stores are read once and indexed, and dependencies are collected once and matched against the whole list, so the run time does not grow with the number of thumbprints.
+The input is a list of thumbprints, one per line or in a CSV. The implementation indexes stores and matches dependency results against the input list. Runtime depends on host size, permissions, and scan paths; benchmark in a non-production environment before setting deployment timeouts.
 
 Input is cleaned before use. Spaces, colons and the invisible characters that come along when you copy from the certificate console are stripped, duplicates are dropped, and anything that is not a valid thumbprint is reported as such.
 
 ### 3. Safety rules
 
-A certificate is eligible only if all of these are true:
+The intended eligibility rules are below. The current implementation has not been verified to enforce all of them in every failure mode; see [Validation status](#validation-status).
 
-- It is in an eligible store (Personal or WebHosting). Root, intermediate and trust stores are never touched.
+A certificate should be eligible only if all of these are true:
+
+- It is in an eligible store (`My` or `WebHosting`). Other stores are not selected as archive candidates.
 - It expired more than a set number of days ago (30 by default).
 - It is not a CA certificate.
-- If it has a private key, it is not one that could be needed to decrypt data (EFS, key recovery, BitLocker, S/MIME, or no usage restriction at all).
-- No reference to it was found in any of the places the script looks.
-- Every mandatory check completed.
+- If it has a private key, its extensions do not match the script's listed decryption/recovery indicators; this is a heuristic, not proof that the key is unnecessary.
+- No reference to it was found in the locations the script actually scanned.
+- Safety-critical checks completed without unresolved gaps; the current implementation needs remediation to guarantee this condition.
 
-The last rule matters most. If a check cannot run, for example the registry cannot be read or `netsh` returns an error, the script does not guess. Nothing is archived on that run and it exits with a distinct code.
+The last rule matters most. A top-level failed dependency check is recorded and blocks candidates, but some unreadable registry subtrees and unscanned configuration locations are recorded only in `ScanGaps.csv`; they do not currently block archival. Review every gap manually and do not treat a zero exit code as proof of a complete scan.
 
 ### 4. Where the script looks for dependencies
 
+The implementation attempts checks for:
+
 - HTTP.sys SSL bindings
-- IIS bindings, by searching `applicationHost.config`
-- The registry: services, Remote Desktop, WinRM, SQL Server and installed software, including binary values
-- NPS configuration
-- AD FS and Exchange certificate assignments, when those roles are present
-- Configuration and script files under the application folders (`.config`, `.json`, `.xml`, `.yml`, `.ini`, `.ps1` and similar)
+- IIS and NPS configuration files
+- Selected registry trees for services, Remote Desktop, WinRM, SQL Server, and installed software, including some binary values
+- AD FS and Exchange assignments when service probes indicate those roles
+- Files with selected configuration/script extensions under configured scan paths
+
+These are not a complete inventory of all possible certificate consumers. See the limitations and validation plan.
 
 Anything it could not read, such as an access-denied folder, a junction or an oversized file, is written to a separate `ScanGaps.csv` so the gaps are visible instead of silent.
 
-### 5. Back up, verify, then remove
+### 5. Intended backup and archive sequence
 
-For each eligible certificate:
+The implementation attempts the following sequence for an eligible candidate:
 
 1. Export it. Certificates with a private key go to a `.pfx`, and the others to a `.cer`.
 2. Open the backup again and confirm the thumbprint matches and the key is present.
@@ -122,13 +146,13 @@ For each eligible certificate:
 4. Remove the certificate from the store.
 5. Check that it is gone, and record the removal.
 
-If any step fails, the certificate stays where it is. A key that cannot be exported is left in place and reported as blocked, not forced.
+Export or backup-verification failures before removal leave the certificate in place. A failure after removal (including verification or writing `removed.csv`) is reported as an error but has no automatic rollback; inspect the certificate store and backup before retrying. A non-exportable key is intended to remain in place.
 
-The PFX password is random for each run and is stored only in encrypted form, using a public recovery certificate. The private half of that recovery certificate stays in the team vault and never goes to the servers. This is what allowed the script to run unattended without leaving a readable password anywhere.
+For a private-key backup, the script generates a random per-run password and stores an encrypted form in the manifest using a public recovery certificate. The matching private key is expected to remain controlled by the recovery team. Validate key custody, ACLs, and recovery procedures independently; the script warns rather than stops if ACL hardening fails.
 
-### 6. Safe to run again
+### 6. Rerun behavior (requires interruption testing)
 
-Deployment tools run things more than once, so the script is built for that. On a second run it reads earlier manifests and reports each thumbprint as one of:
+The script reads earlier manifests and removal records. The intended statuses include:
 
 | Status | Meaning |
 |---|---|
@@ -137,11 +161,11 @@ Deployment tools run things more than once, so the script is built for that. On 
 | `Reappeared` | Archived earlier but present again, so someone restored it. It is left alone |
 | `BackupProblem` | Archived earlier but the backup is missing or changed. This is the only rerun case that raises an error |
 
-`Reappeared` is there for a specific reason. Without it, a certificate a team restored on Monday would be removed again by the next scheduled run.
+`Reappeared` protects certificates when a confirmed removal was recorded in `removed.csv`. An interruption between removal and that record can leave ambiguous history; do not rely on this protection until interruption handling is tested and corrected.
 
 ### 7. Rolling it out at scale
 
-The launcher runs under SCCM, an Intune Win32 app or a GPO startup script. It restarts itself in 64-bit PowerShell when the deployment tool starts a 32-bit host, writes a log, and returns the exit code. On success it sets a registry value holding the hash of the thumbprint list, which works as a detection rule. Changing the list changes the hash, so the next deployment runs again.
+The launcher runs under SCCM, an Intune Win32 app or a GPO startup script. It restarts itself in 64-bit PowerShell when the deployment tool starts a 32-bit host, writes a log, and returns the exit code. On exit code 0 after an archive run, it sets a registry value holding the hash of the thumbprint list for detection. This means the run completed, not that every thumbprint was archived or every scan location was read; blocked entries and scan gaps can still exist. Changing the list changes the hash, so the next deployment runs again.
 
 Exit codes are simple: 0 for completed (including nothing to do), 1 for a fatal error, 2 for an archive or backup failure, and 3 when a mandatory check failed.
 
@@ -159,21 +183,22 @@ Exit codes are simple: 0 for completed (including nothing to do), 1 for a fatal 
 4. Archived the clean results in waves, starting with the lowest-risk servers, and kept the manifests off the servers as well.
 5. Fed what the reviews turned up back into the dependency checks.
 
-### Results
+### Results and evidence
 
-> Fill in with your own numbers before publishing.
-
-| Measure | Value |
-|---|---|
-| Servers in scope | 2,500+ |
-| Thumbprints evaluated | |
-| Archived | |
-| Blocked (dependency found) | |
-| Blocked (private key rules) | |
-| Restores needed | |
-| Incidents caused | |
+The environment described had more than 2,500 servers in scope. Quantified outcomes (thumbprints evaluated, archived, blocked, restores, and incidents) are not published here; no result should be inferred from the size of the estate. Add figures only when they are verified and approved for public release, with a clear time period and denominator.
 
 ---
+
+## Validation status
+
+This repository has been reviewed statically, but the archive and restore paths have **not been validated in this review on Windows**. A detailed [validation plan](docs/VALIDATION.md) is available. Before production use, resolve and test at least these issues:
+
+- Registry subtree errors and skipped or unreadable configuration locations can populate `ScanGaps.csv` without blocking archival. An absent scan root or role-detection probe can also bypass a check.
+- A failure after certificate removal can leave the certificate absent even when the row reports `Error`; there is no automatic rollback.
+- A process interruption after removal but before `removed.csv` is written can undermine later `Reappeared` detection.
+- The deployment detection hash records completion of a run, not that every certificate was archived or every dependency location was checked.
+
+A safe release needs Windows integration tests for scan failures, post-removal failures, interruption/retry, archive/restore, and private-key permissions. Do not infer a clean bill of health from a report-only run or the exit code alone.
 
 ## What this does not solve
 
@@ -189,9 +214,9 @@ I would rather say this up front than have someone find it later.
 
 ## Lessons
 
-- Make the safe path the easy one. A report-only default and a backup that cannot be skipped did more for confidence than any amount of caution in a runbook.
-- Let a failed check stop the run. A script that quietly carries on after a failed dependency check is not safe, whatever its output says.
-- Make reruns boring. If running it twice causes anything more than a line saying "already done", people will stop trusting it.
+- Make the safe path the easy one. Report-only defaults and verified backups matter, but they do not substitute for complete dependency scans and failure-path tests.
+- Let every relevant scan failure stop removal. Recording gaps is useful; until those gaps block archival, an operator must review them and avoid `-Archive`.
+- Make reruns boring only after interruption cases are tested. The current removal record has a window in which a completed removal may not be recorded.
 - Visibility comes before cleanup. Once teams could see their own certificates, ownership questions that had been avoided for years started getting answered.
 
 ---
@@ -204,7 +229,7 @@ Report only:
 .\src\Invoke-CertArchive.ps1 -InputFile .\thumbprints.txt
 ```
 
-Archive:
+Archive (shown for reference; **not recommended for production until the validation issues above are resolved and tested**):
 
 ```powershell
 .\src\Invoke-CertArchive.ps1 -InputFile .\thumbprints.txt -Archive -RecoveryCertPath .\CertArchiveRecovery.cer
@@ -218,7 +243,7 @@ Restore (preview first):
 
 Requirements: Windows PowerShell 5.1, an elevated 64-bit session for `-Archive`. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for packaging and rollout.
 
-**Test on a non-production server before using this anywhere that matters.** Check the full cycle yourself: archive, rerun, restore, and confirm the private key works.
+**Current recommendation:** use report-only mode for controlled evaluation and review `Results.csv` plus `ScanGaps.csv`. Do not use `-Archive` in production until the [known validation gaps](#validation-status) are fixed and the full cycle is tested on disposable certificates in a non-production Windows environment.
 
 ---
 
