@@ -1,5 +1,7 @@
 # Certificate archive: deployment guide
 
+> **Do not deploy archival to production yet.** Static review found scan gaps that do not block removal, post-removal errors without automatic rollback, and an interruption window in removal history. See [Validation status](../README.md#validation-status). The commands below document the intended workflow; validate fixes and the full archive/restore cycle on non-production Windows hosts before enabling `-Archive`.
+
 ## Package contents
 
 Build the package folder by copying the three scripts from `src/` and adding your own list and recovery certificate (both are blocked by `.gitignore` on purpose):
@@ -52,7 +54,7 @@ After a successful archive run:
 - Use the 64-bit registry view (do not select the 32-bit application option).
 
 A new thumbprint list has a new hash, so update the detection rule and the deployment runs again.
-"Successful" means the run completed. Some certificates may still be `Blocked`.
+"Successful" means the run returned code 0, not that every certificate was archived or all dependency locations were scanned. Some certificates may still be `Blocked`, and `ScanGaps.csv` may contain unreadable or skipped locations. Do not use this hash alone as proof of remediation.
 
 ## SCCM
 
@@ -96,7 +98,9 @@ Each run writes `C:\ProgramData\CertArchive\<computer>_<time>\Results.csv`. Logs
 | 0 | Completed, including nothing to do |
 | 1 | Fatal error (missing file, not elevated, bad recovery certificate) |
 | 2 | `Error` or `BackupProblem` present |
-| 3 | A mandatory check failed; nothing was archived |
+| 3 | A top-level mandatory check failed; no eligible certificate is archived on that run. Not all scan gaps currently trigger this code. |
+
+**Before trusting results:** review `ScanGaps.csv` and `Results.csv` together. A zero exit code can coexist with unscanned locations, and an `Error` row after a removal attempt does not guarantee the certificate remains in the store. Inspect both the store and backup before retrying.
 
 Do not delete or move run folders on the server: later runs use them to recognize archived certificates. Copy them elsewhere for safekeeping. If they are removed, those certificates show as `NotFound`.
 
